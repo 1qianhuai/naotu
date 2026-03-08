@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>情感博弈模拟器 · 全局设计图谱 v1.2</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#07070d;font-family:'Noto Serif SC',serif;overflow:hidden;width:100vw;height:100vh}
+  #canvas{width:100%;height:100%}
+  body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.055) 2px,rgba(0,0,0,0.055) 4px);pointer-events:none;z-index:10}
+  #tt{position:fixed;background:rgba(4,4,12,0.97);border:1px solid;padding:13px 17px;font-size:12px;line-height:1.8;max-width:275px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:100;backdrop-filter:blur(14px);border-radius:2px}
+  .tt-title{font-size:13px;font-weight:700;margin-bottom:8px;letter-spacing:.04em}
+  .tt-val{color:#e8c86d;font-family:'Share Tech Mono',monospace;font-size:11px;white-space:pre-line}
+  .tt-sep{border:none;border-top:1px solid rgba(255,255,255,.1);margin:7px 0}
+  .tt-body{color:rgba(255,255,255,.6);font-size:11px;white-space:pre-line}
+  #legend{position:fixed;bottom:22px;left:22px;display:flex;flex-direction:column;gap:7px;z-index:50}
+  .li{display:flex;align-items:center;gap:8px;font-size:11px;color:rgba(255,255,255,.42);font-family:'Share Tech Mono',monospace}
+  .ld{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+  #hdr{position:fixed;top:20px;left:50%;transform:translateX(-50%);text-align:center;z-index:50;pointer-events:none}
+  #hdr h1{font-size:14px;color:rgba(255,255,255,.28);letter-spacing:.27em;font-weight:400;font-family:'Share Tech Mono',monospace}
+  #hdr p{font-size:10px;color:rgba(255,255,255,.14);letter-spacing:.13em;font-family:'Share Tech Mono',monospace;margin-top:4px}
+  #hint{position:fixed;bottom:22px;right:22px;font-size:10px;color:rgba(255,255,255,.17);font-family:'Share Tech Mono',monospace;z-index:50;text-align:right;line-height:1.9}
+  #legend2{position:fixed;bottom:22px;left:200px;display:flex;flex-direction:column;gap:7px;z-index:50}
+  .link{fill:none;stroke-linecap:round}
+</style>
+</head>
+<body>
+<div id="hdr">
+  <h1>《情感博弈模拟器》全局设计图谱 v1.2</h1>
+  <p>策划案 + 数值案 v1.1 · 悬停节点查看数值</p>
+</div>
+<div id="tt"><div class="tt-title" id="tt-title"></div><div id="tt-body"></div></div>
+<div id="legend">
+  <div class="li"><div class="ld" style="background:#e8c86d"></div>核心系统</div>
+  <div class="li"><div class="ld" style="background:#e07070"></div>玩家属性</div>
+  <div class="li"><div class="ld" style="background:#7ab5e8"></div>NPC属性</div>
+  <div class="li"><div class="ld" style="background:#a87be8"></div>技能系统</div>
+  <div class="li"><div class="ld" style="background:#6ecfaa"></div>行动系统</div>
+  <div class="li"><div class="ld" style="background:#e8956d"></div>事件/结局</div>
+  <div class="li"><div class="ld" style="background:#c8e86d"></div>阶段结构</div>
+</div>
+<div id="legend2">
+  <div class="li" style="gap:6px"><svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(255,255,255,.5)" stroke-width="2"/></svg>结构归属</div>
+  <div class="li" style="gap:6px"><svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-dasharray="5,3"/></svg>数值流向</div>
+</div>
+<div id="hint">拖拽节点 · 滚轮缩放<br>悬停查看完整数值</div>
+<svg id="canvas"></svg>
+<script>
+const GC = {core:'#e8c86d',player:'#e07070',npc:'#7ab5e8',skill:'#a87be8',action:'#6ecfaa',event:'#e8956d',stage:'#c8e86d'};
+
+const N = [
+  // CORE
+  {id:'core',lb:'情感博弈\n模拟器',g:'core',r:42,
+   ti:'《情感博弈模拟器》',
+   va:'25个月+ · 100+周 · AP回合制\n5大技能 · 5名NPC · 3类结局',
+   bo:'以博弈论框架解构情感关系的文字选择游戏\n玩家扮演渣男攻略多名异性目标\n最终走向黑化线、救赎线或崩盘线'},
+
+  // PLAYER
+  {id:'player',lb:'玩家系统',g:'player',r:30,
+   ti:'玩家系统',va:'公务员基准 · 4种人设模板',
+   bo:'月收入8000 / 初始资产15000 / 月固定支出2500\n月净现金流5500 / 其他人设通过系数扩展'},
+  {id:'money',lb:'金钱',g:'player',r:21,
+   ti:'金钱（动态数值）',
+   va:'月净现金流=8000-2500=5500\n1目标维护600→5目标维护5000（非线性）\n归零 → 触发失败结局',
+   bo:'每月结算收入与支出\n行动消耗从月净现金流扣除\n多目标维护费非线性叠加是资金压力核心'},
+  {id:'ap',lb:'AP\n行动点',g:'player',r:21,
+   ti:'AP 行动点',
+   va:'初始4点/周\nLv.1-5时间管理: 4/4/5/6/7/8点/周\n每消耗1AP → 获得1魅力点',
+   bo:'每周开始刷新至上限 / 事件处理不消耗AP\n时间管理技能决定AP上限与猎池槽数'},
+  {id:'charm',lb:'魅力点',g:'player',r:19,
+   ti:'魅力点（技能通用经验）',
+   va:'Lv.0→1: 1  Lv.1→2: 12  Lv.2→3: 24\nLv.3→4: 36+1500金  Lv.4→5: 48+3000金\n单技能满级: 121魅力点  5技能全满: 605魅力点\n总产出≈672，消耗605，容错67点',
+   bo:'来源：每消耗1AP获得1点\nLv.3+升级额外消耗金钱\n压线阶段五第1-3个月满级'},
+  {id:'expose',lb:'暴露值',g:'player',r:22,
+   ti:'暴露值（外部风险）',
+   va:'范围0-100 · 失败阈值100\n增长: 多线并行+3/月 · 操控反效果+5 · 伪装反效果+8\n降低: 信息隔离自身 Lv.1-5: -3/-4/-5/-6/-8\n事件日常成功: -6~-7 / 危机成功: -12',
+   bo:'策略性数值，可主动对冲\n=100直接触发社死现场失败结局\n≥70+堕落≥70触发渣男帝国结局'},
+  {id:'deprave',lb:'堕落值',g:'player',r:22,
+   ti:'堕落值（内部状态）',
+   va:'范围0-100 · 失败阈值100 · 双向拉锯\n增长: 操控成功+2 · 索取+1 · 反效果+5 · 依赖后PUA+4\n降低: 良心选项-5~-10 · 放弃索取-8 · 救赎分支-15\n事件成功可降低5~12',
+   bo:'道德性数值，只能通过事件降低\n=100触发PUA反噬失败结局\n≤30且目标依赖=100可触发救赎线\n≥70+暴露≥70触发黑化线'},
+  {id:'pool',lb:'猎池储备',g:'player',r:19,
+   ti:'猎池储备（目标上限）',
+   va:'初始0槽\nLv.1-5时间管理: 1/2/3/4/5槽\n≥2目标 → 危机事件可触发',
+   bo:'同时维护的目标上限\n开局强制赠1魅力点升时间管理Lv.1解锁首槽\n目标槽满后A类行动按钮置灰'},
+  {id:'persona',lb:'人设模板',g:'player',r:21,
+   ti:'人设模板（4种）',
+   va:'公务员: 月收入8000 / 普通难度（基准）\n文艺青年: 待定 / 普通难度\n海归精英: 待定 / 困难\n富二代创业者: 待定 / 噩梦',
+   bo:'决定初始月收入与游戏难度\n一经选择不可更改\n其他人设通过公务员基准系数扩展'},
+
+  // NPC
+  {id:'npc',lb:'NPC系统',g:'npc',r:30,
+   ti:'NPC目标系统',va:'5名固定目标 · 初始依赖度=0 · 初始警觉值=0',
+   bo:'须通过A类行动逐步解锁\n基准：焦虑型×月光型\n其他性格/经济类型通过系数扩展'},
+  {id:'depend',lb:'依赖度',g:'npc',r:24,
+   ti:'依赖度（情感状态）',
+   va:'陌生0-15 ×1.0  好感15-40 ×0.8\n暧昧40-65 ×0.6 索取系数×0.3\n热恋65-85 ×0.4 索取系数×0.6\n依赖85+   ×0.2 索取系数×1.0\n索取每次固定-5（不受抵抗系数影响）',
+   bo:'阶段抵抗系数影响所有正向行动收益\n=100且堕落≤30可触发救赎线结局\n依赖阶段后继续PUA → 堕落值+4/次'},
+  {id:'alert',lb:'警觉值',g:'npc',r:24,
+   ti:'警觉值（风险状态）',
+   va:'无警觉0-15  轻微疑虑15-40\n警觉40-65  高度警觉65-85  极端警觉85+\n索取行动每次固定+8\n信息隔离针对目标 Lv.1-5: -3/-4/-5/-6/-8',
+   bo:'影响日常事件触发（≥20触发查岗等）\n过高加速暴露风险，需主动压制\n无警觉阈值直接触发危机事件（危机由目标数/依赖/暴露/堕落触发）'},
+  {id:'personality',lb:'性格类型',g:'npc',r:20,
+   ti:'NPC性格类型（4种）',
+   va:'焦虑型（基准）: 易依赖，警觉升快\n安全型: 攻略难度最高\n回避型: 慢热，深度依赖后极粘\n恐惧型: 数值波动剧烈，高风险高收益',
+   bo:'基准为焦虑型，其他通过系数扩展\n影响阶段抵抗系数倍率与行为逻辑'},
+  {id:'economy',lb:'NPC经济\n类型',g:'npc',r:19,
+   ti:'NPC经济类型（基准：月光型）',
+   va:'月光型: 维护600 · 索取上限800 · 抵抗×0.8\n实际索取: 暧昧192 / 热恋384 / 依赖640\n公式: 800×阶段系数×0.8',
+   bo:'独立/月光/啃老/富裕四种类型\n月光型为基准，其他套系数扩展\n多目标维护费非线性叠加'},
+
+  // SKILLS
+  {id:'skill',lb:'技能系统',g:'skill',r:30,
+   ti:'技能系统（5大技能）',
+   va:'Lv.0→1: 1魅力点（步长12）\n单技能满级: 121魅力点+4500金\n5技能全满: 605魅力点+22500金\n频率限制: 主动技能同一目标每周1次\n超频必定触发反效果（Lv.5亦然）',
+   bo:'时间管理为唯一被动技能且不消耗金钱\n反效果=正效果取反+额外惩罚'},
+  {id:'sk_tea',lb:'茶艺',g:'skill',r:20,
+   ti:'茶艺（主动·对目标）',
+   va:'Lv.1-5依赖度: +6/+8/+10/+12/+14\n警觉值均+1\n反效果: 依赖取反 + 警觉+4\n反效果概率: 10/8/5/2/0%（频率内）\n日常事件警觉类成功率: 基础50%+Lv×8%',
+   bo:'正向情感攻势，制造暧昧\nLv.5频率限制内反效果归零\n关联日常事件（警觉类）成功率'},
+  {id:'sk_time',lb:'时间\n管理',g:'skill',r:20,
+   ti:'时间管理（被动）',
+   va:'AP上限: 4/4/5/6/7/8（Lv.0-5）\n猎池槽: 0/1/2/3/4/5（Lv.0-5）\n全程仅消耗魅力点，不消耗金钱',
+   bo:'唯一被动技能 / 开局强制引导升Lv.1\n决定每周行动资源上限和多线能力'},
+  {id:'sk_pua',lb:'情绪\n操控',g:'skill',r:20,
+   ti:'情绪操控（主动·对目标）',
+   va:'Lv.1-5依赖度: +8/+10/+13/+16/+19\n警觉均+4\n成功副作用: 堕落+2（每次必发）\n反效果: 依赖取反 + 警觉+10 + 暴露+5\n反效果概率: 10/8/5/2/0%\n日常事件依赖/堕落类成功率: 基础50%+Lv×8%\n危机事件成功率: 基础30%+Lv×5%',
+   bo:'每次成功必定堕落值+2（核心道德风险）\n关联日常事件（依赖/堕落类）成功率\n关联危机事件成功率（与信息隔离共同作用）'},
+  {id:'sk_fake',lb:'资源\n伪装',g:'skill',r:20,
+   ti:'资源伪装（主动·对目标）',
+   va:'Lv.1-5金钱消耗: 200/300/400/500/600\n依赖: +7/+8/+9/+10/+11\n警觉: +2/+2/+1/+1/+1\n暴露: +4/+3/+3/+2/+1\n反效果概率: 10/8/5/2/0%',
+   bo:'定位：比茶艺强，不超过约会\n花钱买效率，暴露值永不归零\n无关联事件成功率'},
+  {id:'sk_iso',lb:'信息\n隔离',g:'skill',r:20,
+   ti:'信息隔离（主动·双向）',
+   va:'针对目标（警觉）: Lv.1-5: -3/-4/-5/-6/-8\n针对自身（暴露）: Lv.1-5: -3/-4/-5/-6/-8\nLv.4单次接近抵消一次索取的警觉(+8)\n日常事件暴露类成功率: 基础50%+Lv×8%\n危机事件成功率: 基础30%+Lv×5%',
+   bo:'唯一能主动降低警觉值和暴露值的技能\n对目标和对自身次数独立计算频率\n关联日常事件（暴露类）成功率\n关联危机事件成功率（与情绪操控共同作用）'},
+
+  // ACTIONS
+  {id:'action',lb:'行动系统',g:'action',r:28,
+   ti:'行动系统（A/B/C类）',
+   va:'每消耗1AP → 产生1魅力点\n事件处理不消耗AP',
+   bo:'AP驱动的回合制核心操作层\nA类扩充猎池 / B类攻略目标 / C类自身强化'},
+  {id:'act_a',lb:'A类\n扩充猎池',g:'action',r:19,
+   ti:'A类 · 扩充猎池行动',
+   va:'刷相亲APP: 1AP / 0金 → 随机解锁NPC\n参加社交活动: 1AP / 200金 → 随机解锁NPC\n目标上限满后按钮置灰',
+   bo:'解锁新目标NPC的唯一途径\n猎池槽数由时间管理技能等级决定'},
+  {id:'act_b',lb:'B类\n攻略目标',g:'action',r:19,
+   ti:'B类 · 攻略目标行动',
+   va:'日常聊天: 1AP/0金 → 依赖+3（基础）\n约会: 2AP/500金 → 依赖+12 警觉+1\n送礼物: 1AP/300金 → 依赖+7 警觉+1\n索取: 1AP → 依赖-5(固定) 警觉+8 堕落+1\n话术/伪装/隔离行动通过技能等级决定数值\n所有正向数值受阶段抵抗系数影响',
+   bo:'索取固定-5依赖度不受抵抗系数影响\n话术技能在B类行动中使用，技能等级决定强度'},
+  {id:'act_c',lb:'C类\n自身强化',g:'action',r:19,
+   ti:'C类 · 自身强化行动',
+   va:'升级技能: 消耗魅力点（Lv.3+额外消耗金钱）\n信息隔离针对自身: 1AP → 暴露-3~-8',
+   bo:'升级技能不消耗AP，消耗魅力点\n信息隔离自身是主动降暴露值的核心手段'},
+
+  // EVENTS
+  {id:'event',lb:'事件系统',g:'event',r:28,
+   ti:'事件系统',
+   va:'触发概率: 一0% / 二30% / 三40% / 四55% / 五70%\n优先级: 引导>特殊>危机>日常\n冷却: 日常3周 / 危机6周 / 特殊8周\n节日: 每年6个，25个月共约12-13次',
+   bo:'每周掷骰→筛选可用事件池→各掷1-100→最高者触发\n池为空本周跳过（正常行动周）\n事件处理不消耗AP'},
+  {id:'ev_guide',lb:'引导事件',g:'event',r:17,
+   ti:'引导事件（最高优先级，无成功率）',
+   va:'阶段一: 赠1魅力点，强制升时间管理Lv.1\n阶段二: 选A→依赖+10 / 选B→堕落+5\n阶段三: 选A→暴露+8 / 选B→堕落+8\n阶段四: 选A→暴露+10 / 选B→堕落+10\n阶段五: 选A→暴露+12 / 选B→堕落+12',
+   bo:'每阶段开始强制触发，纯选择机制\n选A影响暴露值（黑化路径）\n选B影响堕落值（黑化路径更快）\n阶段二选A影响依赖值（例外）'},
+  {id:'ev_daily',lb:'日常事件',g:'event',r:17,
+   ti:'日常事件（冷却3周）',
+   va:'成功率: 基础50% + 关联技能Lv×8% = Lv.5达90%\n关联技能: 茶艺(警觉类) / 情绪操控(依赖堕落类) / 信息隔离(暴露类)\n触发阈值: 警觉≥20 / 暴露≥20 / 依赖≥40 / 堕落≥20\n节日类事件: 节日期间进入事件池\n玩家成功: 相关数值-5~-7\n玩家失败: 相关数值+8~+10',
+   bo:'8种事件：查岗/手机检查/朋友圈/节日冲突\n情绪安慰/说涩话/节日邀请/独处空虚\n成功/失败双向影响暴露/警觉/堕落/依赖四项数值'},
+  {id:'ev_crisis',lb:'危机事件',g:'event',r:17,
+   ti:'危机事件（冷却6周）',
+   va:'成功率: 基础30% + 信息隔离Lv×5% + 情绪操控Lv×5% = 双Lv.5达80%\n触发前置: ≥2目标激活\n附加阈值: 依赖≥65 / 暴露≥50 / 堕落≥50\n玩家成功: 相关数值-10~-12\n玩家失败: 相关数值+15~+18',
+   bo:'4种事件: 同地点偶遇/需要时不在/目标保留记录/闺蜜联调\n同地点偶遇无数值阈值，≥2目标即可触发\n失败代价远大于日常事件'},
+  {id:'ev_special',lb:'特殊事件',g:'event',r:17,
+   ti:'特殊事件（结局触发器）',
+   va:'渣男帝国: 暴露≥70 且 堕落≥70\n真爱事件: 堕落≤30 且 任意目标依赖=100\nPUA反噬: 堕落=100（无选项直接触发）\n社死现场: 暴露=100（无选项直接触发）\n失败宣言: 阶段任务超时（无选项直接触发）',
+   bo:'正常结局：选A完成结局 / 选B冷却8周后可再触发\n失败结局：直接触发，无选项\n特殊事件是结局系统的触发接口'},
+
+  // ENDINGS
+  {id:'ending',lb:'结局系统',g:'event',r:24,
+   ti:'结局系统（2正常+3失败路径）',
+   va:'黑化线: 暴露≥70 且 堕落≥70\n救赎线: 堕落≤30 且 任意目标依赖=100\n失败线: 暴露=100 / 堕落=100 / 阶段任务超时',
+   bo:'正常结局在阶段五通过特殊事件触发\n玩家可主动选择是否完成正常结局\n失败结局任意阶段均可触发'},
+  {id:'end1',lb:'渣男帝国\n黑化线',g:'event',r:18,
+   ti:'结局一：渣男帝国（黑化线）',
+   va:'触发: 暴露值≥70 且 堕落值≥70\n选B后8周冷却，可再次触发',
+   bo:'高暴露+高堕落的自然终点\n黑化路线最终归宿 / 结局演出待定'},
+  {id:'end2',lb:'回头是岸\n救赎线',g:'event',r:18,
+   ti:'结局二：回头是岸（救赎线）',
+   va:'触发: 堕落值≤30 且 任意目标依赖度=100\n选B后8周冷却，可再次触发',
+   bo:'需从阶段三后主动收手\n通过事件良心选项积累降堕落值\n最难触发的结局 / 结局演出待定'},
+  {id:'end_fail',lb:'社死暴雷\n崩盘线',g:'event',r:18,
+   ti:'失败结局：社死暴雷（崩盘线）',
+   va:'路径一: 阶段任务超时 → 失败宣言\n路径二: 暴露值=100 → 社死现场\n路径三: 堕落值=100 → PUA反噬\n路径四: 金钱=0 → 触发失败（策划案设定）',
+   bo:'三条主要路径独立触发\n任意阶段均有可能\n路径四（特定危机连锁失败）待设计'},
+
+  // STAGES
+  {id:'stage',lb:'阶段结构',g:'stage',r:28,
+   ti:'五大阶段结构',
+   va:'阶段一: 0-1月  阶段二: 2-6月\n阶段三: 7-12月  阶段四: 13-24月\n阶段五: 25月+\n1月=4周  完整跨度100+周',
+   bo:'难度意图：一~三轻松 / 四压力 / 五需谨慎策略\n每阶段开始触发引导事件\n任务条件关联：依赖度/警觉值/猎池储备/技能等级/结局'},
+  {id:'stage1',lb:'阶段一\n小白入门',g:'stage',r:17,
+   ti:'阶段一（0-1个月）',
+   va:'① 完成猎池扩充获取目标\n② 目标依赖值≥40\n③ 成功完成1次索取\n④ 茶艺技能升至Lv.2',
+   bo:'失败: 超时未完成 / 事件概率0%\n引导事件: 赠1魅力点，强制升时间管理Lv.1'},
+  {id:'stage2',lb:'阶段二\n双线操作',g:'stage',r:17,
+   ti:'阶段二（2-6个月）',
+   va:'① 目标数≥2\n② 所有目标依赖>40，警觉<40\n③ 对所有目标完成1次索取\n④ 每个目标各至少2次茶艺',
+   bo:'失败: 超时或失败结局触发 / 事件概率30%\n引导事件: 选A依赖+10 / 选B堕落+5'},
+  {id:'stage3',lb:'阶段三\nPUA大师',g:'stage',r:17,
+   ti:'阶段三（7-12个月）',
+   va:'① 目标数≥3  ② 操控Lv≥3  ③ 伪装Lv≥3\n④ 各目标3次PUA  ⑤ 各目标2次资源伪装\n⑥ 至少3目标依赖>65警觉<65\n⑦ 对所有目标完成2次索取',
+   bo:'失败: 超时或失败结局触发 / 事件概率40%\n危机事件池开放 / 引导: 选A暴露+8/选B堕落+8'},
+  {id:'stage4',lb:'阶段四\n多线帝国',g:'stage',r:17,
+   ti:'阶段四（13-24个月）',
+   va:'① 目标数≥4  ② 操控Lv≥4  ③ 隔离Lv≥4\n④ 各目标5次PUA  ⑤ 各目标3次信息隔离+自身2次\n⑥ 至少4目标依赖>65警觉<65\n⑦ 对所有目标完成3次索取',
+   bo:'失败: 超时或失败结局触发 / 事件概率55%\n引导: 选A暴露+10 / 选B堕落+10'},
+  {id:'stage5',lb:'阶段五\n终极博弈',g:'stage',r:17,
+   ti:'阶段五（25个月+）',
+   va:'① 所有技能升至满级（605魅力点+22500金）\n② 完成某个正式结局（多结局）',
+   bo:'失败: 触发失败结局 / 事件概率70%（高压）\n引导: 选A暴露+12 / 选B堕落+12'},
+];
+
+// Links: {s, t, w, d}  d=dashed cross-system
+// 核查说明见注释
+
+const L = [
+  // ── 结构归属（solid）──────────────────────────────
+  {s:'core',t:'player',w:3},{s:'core',t:'npc',w:3},{s:'core',t:'skill',w:3},
+  {s:'core',t:'action',w:3},{s:'core',t:'event',w:3},{s:'core',t:'stage',w:3},
+  {s:'player',t:'money',w:2},{s:'player',t:'ap',w:2},{s:'player',t:'charm',w:2},
+  {s:'player',t:'expose',w:2},{s:'player',t:'deprave',w:2},
+  {s:'player',t:'pool',w:2},{s:'player',t:'persona',w:2},
+  {s:'npc',t:'depend',w:2},{s:'npc',t:'alert',w:2},
+  {s:'npc',t:'personality',w:2},{s:'npc',t:'economy',w:2},
+  {s:'skill',t:'sk_tea',w:2},{s:'skill',t:'sk_time',w:2},{s:'skill',t:'sk_pua',w:2},
+  {s:'skill',t:'sk_fake',w:2},{s:'skill',t:'sk_iso',w:2},
+  {s:'action',t:'act_a',w:2},{s:'action',t:'act_b',w:2},{s:'action',t:'act_c',w:2},
+  {s:'event',t:'ev_guide',w:1.5},{s:'event',t:'ev_daily',w:1.5},
+  {s:'event',t:'ev_crisis',w:1.5},{s:'event',t:'ev_special',w:1.5},
+  {s:'event',t:'ending',w:2},
+  {s:'ending',t:'end1',w:1.5},{s:'ending',t:'end2',w:1.5},{s:'ending',t:'end_fail',w:1.5},
+  {s:'stage',t:'stage1',w:1.5},{s:'stage',t:'stage2',w:1.5},{s:'stage',t:'stage3',w:1.5},
+  {s:'stage',t:'stage4',w:1.5},{s:'stage',t:'stage5',w:1.5},
+
+  // ── 经济与资源流（dashed）─────────────────────────
+  {s:'ap',t:'charm',w:1,d:1},          // 每消耗1AP获得1魅力点
+  {s:'charm',t:'skill',w:1,d:1},       // 魅力点是技能升级消耗
+  {s:'sk_time',t:'ap',w:1.5,d:1},      // 时间管理提升AP上限
+  {s:'sk_time',t:'pool',w:1.5,d:1},    // 时间管理提升猎池槽位
+  {s:'persona',t:'money',w:1,d:1},     // 人设决定月收入
+  {s:'economy',t:'money',w:1,d:1},     // NPC经济类型决定索取上限
+
+  // ── 行动 → 属性变化（dashed）─────────────────────
+  {s:'act_a',t:'pool',w:1,d:1},        // A类行动使用/填充猎池槽
+  {s:'act_b',t:'depend',w:1,d:1},      // B类行动影响依赖度（多数+，索取-5固定）
+  {s:'act_b',t:'alert',w:1,d:1},       // B类行动影响警觉值（多数+，信息隔离-）
+  {s:'act_b',t:'money',w:1,d:1},       // B类行动消耗/获得金钱
+  {s:'act_b',t:'deprave',w:1,d:1},     // 索取行动+1堕落（B类直接触发）
+  {s:'act_c',t:'expose',w:1,d:1},      // 信息隔离自身（C类）降低暴露值
+
+  // ── 技能 → NPC属性（dashed）──────────────────────
+  {s:'sk_tea',t:'depend',w:1,d:1},     // 茶艺提升依赖度
+  {s:'sk_pua',t:'depend',w:1,d:1},     // 情绪操控提升依赖度
+  {s:'sk_pua',t:'alert',w:1,d:1},      // 情绪操控提升警觉值
+  {s:'sk_pua',t:'deprave',w:1.5,d:1},  // 情绪操控每次成功堕落+2（必发）
+  {s:'sk_fake',t:'money',w:1,d:1},     // 资源伪装消耗金钱
+  {s:'sk_fake',t:'expose',w:1,d:1},    // 资源伪装影响暴露值（永远+）
+  {s:'sk_iso',t:'alert',w:1.5,d:1},    // 信息隔离针对目标降低警觉值
+  {s:'sk_iso',t:'expose',w:1.5,d:1},   // 信息隔离针对自身降低暴露值
+
+  // ── 技能 → 事件成功率（dashed）─────────────────── ★新增
+  {s:'sk_tea',t:'ev_daily',w:1,d:1},   // 茶艺影响警觉类日常事件成功率（基础50%+Lv×8%）
+  {s:'sk_pua',t:'ev_daily',w:1,d:1},   // 情绪操控影响依赖/堕落类日常事件成功率（基础50%+Lv×8%）
+  {s:'sk_iso',t:'ev_daily',w:1,d:1},   // 信息隔离影响暴露类日常事件成功率（基础50%+Lv×8%）
+  {s:'sk_pua',t:'ev_crisis',w:1,d:1},  // 情绪操控影响危机事件成功率（基础30%+Lv×5%）
+  {s:'sk_iso',t:'ev_crisis',w:1,d:1},  // 信息隔离影响危机事件成功率（基础30%+Lv×5%）
+
+  // ── 属性 → 事件触发条件（dashed）────────────────
+  {s:'alert',t:'ev_daily',w:1,d:1},    // 警觉≥20触发查岗/手机检查等日常事件
+  {s:'expose',t:'ev_daily',w:1,d:1},   // 暴露≥20触发手机检查/节日冲突等
+  {s:'depend',t:'ev_daily',w:1,d:1},   // 依赖≥40触发情绪安慰/说涩话等
+  {s:'deprave',t:'ev_daily',w:1,d:1},  // 堕落≥20触发说涩话/独处空虚等
+  // ★注：危机事件触发由pool(≥2目标)为前置，无警觉值阈值
+  {s:'pool',t:'ev_crisis',w:1,d:1},    // ≥2目标激活是所有危机事件的前置条件
+  {s:'depend',t:'ev_crisis',w:1,d:1},  // 依赖≥65触发"需要时不在现场"
+  {s:'expose',t:'ev_crisis',w:1,d:1},  // 暴露≥50触发"闺蜜联合调查"
+  {s:'deprave',t:'ev_crisis',w:1,d:1}, // 堕落≥50触发"目标保留PUA记录"
+  // ★旧图错误：alert→ev_crisis 已删除（危机事件无警觉值阈值触发条件）
+
+  // ── 事件 → 数值变化（dashed）────────────────────  ★新增
+  {s:'ev_daily',t:'expose',w:1,d:1},   // 日常事件结果影响暴露值（±）
+  {s:'ev_daily',t:'alert',w:1,d:1},    // 日常事件结果影响警觉值（±）
+  {s:'ev_daily',t:'deprave',w:1,d:1},  // 日常事件结果影响堕落值（±）
+  {s:'ev_daily',t:'depend',w:1,d:1},   // 日常事件结果影响依赖值（±）
+  {s:'ev_crisis',t:'expose',w:1,d:1},  // 危机事件结果影响暴露值（±）
+  {s:'ev_crisis',t:'alert',w:1,d:1},   // 危机事件结果影响警觉值（±）
+  {s:'ev_crisis',t:'deprave',w:1,d:1}, // 危机事件结果影响堕落值（±）
+  {s:'ev_crisis',t:'depend',w:1,d:1},  // 危机事件结果影响依赖值（±）
+
+  // ── 引导事件 → 数值（dashed）────────────────────  ★新增
+  {s:'ev_guide',t:'expose',w:1,d:1},   // 选A：暴露值变化（阶段三-五）
+  {s:'ev_guide',t:'deprave',w:1,d:1},  // 选B：堕落值变化（阶段二-五）
+  {s:'ev_guide',t:'depend',w:1,d:1},   // 阶段二选A：依赖+10（仅此一次）
+
+  // ── 性格类型 → NPC数值（dashed）─────────────────
+  {s:'personality',t:'depend',w:1,d:1}, // 性格影响阶段抵抗系数倍率
+  {s:'personality',t:'alert',w:1,d:1},  // 性格影响警觉值行为模式
+
+  // ── 特殊事件 → 结局（dashed）────────────────────
+  {s:'ev_special',t:'ending',w:1.5,d:1}, // 特殊事件是结局的触发接口
+
+  // ── 属性 → 结局条件（dashed）────────────────────
+  {s:'expose',t:'end1',w:1,d:1},    // ≥70是黑化线触发条件之一
+  {s:'deprave',t:'end1',w:1,d:1},   // ≥70是黑化线触发条件之一
+  {s:'deprave',t:'end2',w:1,d:1},   // ≤30是救赎线触发条件之一
+  {s:'depend',t:'end2',w:1,d:1},    // 任意目标=100是救赎线触发条件之一 ★旧图缺失
+  {s:'expose',t:'end_fail',w:1.5,d:1},  // =100触发社死现场
+  {s:'deprave',t:'end_fail',w:1.5,d:1}, // =100触发PUA反噬
+  {s:'money',t:'end_fail',w:1,d:1},     // =0触发失败结局
+
+  // ── 阶段 → 事件（dashed）────────────────────────
+  {s:'stage',t:'event',w:1,d:1},     // 阶段决定每周事件触发概率
+  {s:'ev_guide',t:'stage',w:1,d:1},  // 引导事件与阶段绑定（每阶段一个）
+  // ★旧图错误：stage→money 已删除（阶段不直接影响金钱）
+  // ★旧图错误：act_c→charm 已删除（方向错误，charm→skill才是正确描述）
+  // ── 阶段任务条件 → 相关节点（dashed）────────────── ★新增
+  // stage1: 获取目标(act_a) / 依赖≥40(depend) / 茶艺Lv.2(sk_tea)
+  {s:'stage1',t:'act_a',w:1,d:1},
+  {s:'stage1',t:'depend',w:1,d:1},
+  {s:'stage1',t:'sk_tea',w:1,d:1},
+  // stage2: 目标数≥2(pool) / 依赖>40(depend) / 警觉<40(alert) / 茶艺2次(sk_tea)
+  {s:'stage2',t:'pool',w:1,d:1},
+  {s:'stage2',t:'depend',w:1,d:1},
+  {s:'stage2',t:'alert',w:1,d:1},
+  {s:'stage2',t:'sk_tea',w:1,d:1},
+  // stage3: 目标数≥3(pool) / 操控Lv≥3(sk_pua) / 伪装Lv≥3(sk_fake) / 依赖>65(depend) / 警觉<65(alert)
+  {s:'stage3',t:'pool',w:1,d:1},
+  {s:'stage3',t:'sk_pua',w:1,d:1},
+  {s:'stage3',t:'sk_fake',w:1,d:1},
+  {s:'stage3',t:'depend',w:1,d:1},
+  {s:'stage3',t:'alert',w:1,d:1},
+  // stage4: 目标数≥4(pool) / 操控Lv≥4(sk_pua) / 隔离Lv≥4(sk_iso) / 依赖>65(depend) / 警觉<65(alert)
+  {s:'stage4',t:'pool',w:1,d:1},
+  {s:'stage4',t:'sk_pua',w:1,d:1},
+  {s:'stage4',t:'sk_iso',w:1,d:1},
+  {s:'stage4',t:'depend',w:1,d:1},
+  {s:'stage4',t:'alert',w:1,d:1},
+  // stage5: 所有技能满级(skill) / 完成正式结局(ending)
+  {s:'stage5',t:'skill',w:1,d:1},
+  {s:'stage5',t:'ending',w:1,d:1},
+
+];
+
+const W = window.innerWidth, H = window.innerHeight;
+const svg = d3.select('#canvas').attr('width',W).attr('height',H);
+const defs = svg.append('defs');
+
+Object.entries(GC).forEach(([g,c]) => {
+  const f = defs.append('filter').attr('id','glow-'+g).attr('x','-60%').attr('y','-60%').attr('width','220%').attr('height','220%');
+  f.append('feGaussianBlur').attr('stdDeviation','4').attr('result','blur');
+  const m = f.append('feMerge');
+  m.append('feMergeNode').attr('in','blur');
+  m.append('feMergeNode').attr('in','SourceGraphic');
+});
+
+svg.append('rect').attr('width',W).attr('height',H).attr('fill','#07070d');
+const g = svg.append('g');
+svg.call(d3.zoom().scaleExtent([0.22,3]).on('zoom', e => g.attr('transform',e.transform)));
+
+const linkData = L.map(l=>({source:l.s,target:l.t,w:l.w||1,d:l.d||0}));
+
+const sim = d3.forceSimulation(N)
+  .force('link', d3.forceLink(linkData).id(d=>d.id).distance(d=>{
+    const sg = N.find(n=>n.id===(d.source.id||d.source))?.g;
+    const tg = N.find(n=>n.id===(d.target.id||d.target))?.g;
+    if (sg==='core'||tg==='core') return 190;
+    if (d.d) return 130;
+    return 88;
+  }).strength(d=>d.d?0.07:0.38))
+  .force('charge', d3.forceManyBody().strength(-750))
+  .force('center', d3.forceCenter(W/2,H/2))
+  .force('collision', d3.forceCollide(d=>d.r+22))
+  .alphaDecay(0.016);
+
+const linkG = g.append('g');
+const link = linkG.selectAll('line')
+  .data(linkData).enter().append('line')
+  .attr('class','link')
+  .attr('stroke', d=>{
+    const n=N.find(x=>x.id===(d.source.id||d.source));
+    return GC[n?.g]||'#444';
+  })
+  .attr('stroke-width', d=>d.w)
+  .attr('stroke-opacity', d=>d.d?0.22:0.5)
+  .attr('stroke-dasharray', d=>d.d?'5,4':null);
+
+const nodeG = g.append('g');
+const node = nodeG.selectAll('g')
+  .data(N).enter().append('g')
+  .style('cursor','grab')
+  .call(d3.drag()
+    .on('start',(e,d)=>{if(!e.active)sim.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y})
+    .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y})
+    .on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null})
+  );
+
+node.append('circle').attr('r',d=>d.r+7).attr('fill','none')
+  .attr('stroke',d=>GC[d.g]).attr('stroke-width',1).attr('stroke-opacity',0.14)
+  .attr('filter',d=>'url(#glow-'+d.g+')');
+
+node.append('circle').attr('r',d=>d.r)
+  .attr('fill',d=>{const c=d3.color(GC[d.g]);c.opacity=d.g==='core'?0.27:0.13;return c.formatRgb()})
+  .attr('stroke',d=>GC[d.g])
+  .attr('stroke-width',d=>d.g==='core'?2.5:1.5)
+  .attr('stroke-opacity',d=>d.g==='core'?1:0.65);
+
+node.append('text')
+  .attr('text-anchor','middle').attr('dominant-baseline','central')
+  .attr('fill',d=>GC[d.g])
+  .attr('font-size',d=>d.r>=28?'13px':d.r>=20?'11px':'10px')
+  .attr('font-family',"'Noto Serif SC', serif").attr('font-weight','600')
+  .attr('pointer-events','none')
+  .each(function(d){
+    const lines=d.lb.split('\n'), el=d3.select(this);
+    if(lines.length===1){el.text(d.lb);}
+    else{lines.forEach((l,i)=>{el.append('tspan').attr('x',0).attr('dy',i===0?`${-(lines.length-1)*0.6}em`:'1.2em').text(l)});}
+  });
+
+const tt=document.getElementById('tt');
+const ttTitle=document.getElementById('tt-title');
+const ttBody=document.getElementById('tt-body');
+
+node.on('mouseover',(e,d)=>{
+  tt.style.opacity=1;
+  tt.style.borderColor=GC[d.g];
+  ttTitle.style.color=GC[d.g];
+  ttTitle.textContent=d.ti||d.lb.replace('\n',' ');
+  ttBody.innerHTML='';
+  if(d.va){const v=document.createElement('div');v.className='tt-val';v.textContent=d.va;ttBody.appendChild(v);}
+  if(d.va&&d.bo){const hr=document.createElement('hr');hr.className='tt-sep';ttBody.appendChild(hr);}
+  if(d.bo){const b=document.createElement('div');b.className='tt-body';b.textContent=d.bo;ttBody.appendChild(b);}
+  link.attr('stroke-opacity',l=>{const s=l.source.id||l.source,t=l.target.id||l.target;return(s===d.id||t===d.id)?0.88:0.05})
+      .attr('stroke-width',l=>{const s=l.source.id||l.source,t=l.target.id||l.target;return(s===d.id||t===d.id)?(l.w||1)*2.2:(l.w||1)*0.4});
+  node.selectAll('circle:nth-child(2)')
+    .attr('stroke-opacity',n=>n.id===d.id?1:0.1).attr('fill-opacity',n=>n.id===d.id?1:0.25);
+})
+.on('mousemove',e=>{
+  let x=e.clientX+18, y=e.clientY-12;
+  if(x+290>W)x=e.clientX-298; if(y+180>H)y=H-185; if(y<4)y=4;
+  tt.style.left=x+'px'; tt.style.top=y+'px';
+})
+.on('mouseout',()=>{
+  tt.style.opacity=0;
+  link.attr('stroke-opacity',d=>d.d?0.22:0.5).attr('stroke-width',d=>d.w||1);
+  node.selectAll('circle:nth-child(2)').attr('stroke-opacity',d=>d.g==='core'?1:0.65).attr('fill-opacity',1);
+});
+
+sim.on('tick',()=>{
+  link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+      .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  node.attr('transform',d=>`translate(${d.x},${d.y})`);
+});
+</script>
+</body>
+</html>
